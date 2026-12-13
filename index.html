@@ -1,2 +1,213 @@
-# Bubble-Smash
-A bubble game that becomes hard by the levels you play
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bubble Pond</title>
+<meta name="claude:search" content="Bubble Pond is a tap-to-pop arcade game. Glowing bubbles appear on a dark pond and shrink; tap them before they vanish while avoiding spiky urchins. It has combos, rising levels, three lives, a best score and a restart button. Similar to Fruit Ninja style tap games and Whack-a-mole.">
+<style>
+:root{--bg:#f1f5f4;--ink:#10202e;--mute:#5b6f7c;--panel:#ffffffee;--accent:#0f9d8f;--bad:#e5484d;--chip:#10202e12;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1722;--ink:#e8f3f1;--mute:#8aa3ad;--panel:#0f2230ee;--accent:#35d0c0;--bad:#ff6b6b;--chip:#ffffff14}}
+:root[data-theme="dark"]{--bg:#0b1722;--ink:#e8f3f1;--mute:#8aa3ad;--panel:#0f2230ee;--accent:#35d0c0;--bad:#ff6b6b;--chip:#ffffff14}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#app{position:relative;height:100%;width:100%;max-width:560px;margin:0 auto}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 14px;pointer-events:none}
+.chip{background:var(--chip);border-radius:14px;padding:6px 12px;min-width:64px}
+.chip small{display:block;font-size:11px;color:var(--mute)}
+.chip b{font-size:22px;font-variant-numeric:tabular-nums}
+#lives{font-size:20px;letter-spacing:2px;color:var(--bad)}
+#lives span{display:inline-block;transition:transform .25s,opacity .25s}
+#lives .gone{opacity:.2;transform:scale(.6)}
+#bar{position:absolute;left:14px;right:14px;top:78px;height:6px;border-radius:3px;background:var(--chip);overflow:hidden;pointer-events:none}
+#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+#combo{position:absolute;left:0;right:0;top:94px;text-align:center;font-weight:700;color:var(--accent);opacity:0;pointer-events:none}
+#combo.show{animation:pop .4s ease-out}
+#banner{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:44px;font-weight:800;letter-spacing:1px;opacity:0;pointer-events:none}
+#banner.show{animation:banner 1.3s ease-out}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}30%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
+@keyframes banner{0%{opacity:0;transform:scale(.5)}20%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translateY(-30px)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.shake{animation:shake .3s}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(6px);transition:opacity .3s}
+.overlay.hide{opacity:0;pointer-events:none}
+.card{background:var(--panel);border-radius:28px;padding:28px 24px;text-align:center;width:100%;max-width:340px;box-shadow:0 18px 50px #0004;animation:pop .5s ease-out}
+h1{margin:0 0 6px;font-size:34px;letter-spacing:.5px}
+p{margin:0 0 18px;color:var(--mute);line-height:1.45;font-size:15px}
+.big{font-size:56px;font-weight:800;margin:4px 0;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:700;font-size:18px;border:0;border-radius:18px;padding:14px 32px;background:var(--accent);color:#06201d;cursor:pointer;transition:transform .12s;min-height:52px}
+button:active{transform:scale(.94)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.legend{display:flex;justify-content:center;gap:18px;margin:0 0 18px;font-size:14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.card,#banner.show,#combo.show,.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" aria-label="Game board"></canvas>
+  <div id="hud">
+    <div class="chip"><small>Score</small><b id="score">0</b></div>
+    <div class="chip" style="text-align:center"><small>Level</small><b id="level">1</b></div>
+    <div class="chip" style="text-align:right"><small>Lives</small><div id="lives"><span>♥</span><span>♥</span><span>♥</span></div></div>
+  </div>
+  <div id="bar"><i id="barfill"></i></div>
+  <div id="combo"></div>
+  <div id="banner"></div>
+
+  <div class="overlay" id="start">
+    <div class="card">
+      <h1>Bubble Pond</h1>
+      <p>Tap the glowing bubbles before they shrink away. Avoid the spiky urchins.</p>
+      <div class="legend"><span>🫧 Pop it</span><span style="color:var(--bad)">✸ Avoid</span></div>
+      <button id="play">Start game</button>
+    </div>
+  </div>
+  <div class="overlay hide" id="over">
+    <div class="card">
+      <h1>Pond’s quiet</h1>
+      <div class="big" id="final">0</div>
+      <p id="summary"></p>
+      <button id="again">Play again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+  var $=function(i){return document.getElementById(i)};
+  var W=0,H=0,dpr=1;
+  function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+  window.addEventListener('resize',resize);resize();
+
+  var best=0;
+  try{best=parseInt(localStorage.getItem('bp-best')||'0',10)||0}catch(e){}
+
+  var S,targets,parts,floats,ripples,last,spawnT,running=false,bgDots=[];
+  for(var i=0;i<26;i++)bgDots.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,s:.01+Math.random()*.03});
+
+  function reset(){
+    S={score:0,lives:3,level:1,popped:0,combo:0,maxCombo:0};
+    targets=[];parts=[];floats=[];ripples=[];spawnT=300;
+    ui();
+  }
+  function ui(){
+    $('score').textContent=S.score;$('level').textContent=S.level;
+    var l=$('lives').children;for(var i=0;i<3;i++)l[i].className=i<S.lives?'':'gone';
+    $('barfill').style.width=((S.popped%10)*10)+'%';
+  }
+  function params(){
+    var L=S.level;
+    return {life:Math.max(900,2300-L*160),gap:Math.max(360,1000-L*70),bomb:L>=2?Math.min(.3,.05+L*.03):0,r:Math.max(26,42-L*1.2)};
+  }
+  function spawn(){
+    var p=params(),bomb=Math.random()<p.bomb,pad=p.r+10,top=130;
+    var t={x:pad+Math.random()*(W-pad*2),y:top+Math.random()*(H-top-pad-10),R:p.r,age:0,life:bomb?p.life*1.1:p.life,bomb:bomb,hue:150+Math.random()*60};
+    for(var tries=0;tries<8;tries++){
+      var ok=true;for(var i=0;i<targets.length;i++){var o=targets[i],dx=o.x-t.x,dy=o.y-t.y;if(dx*dx+dy*dy<(o.R+t.R)*(o.R+t.R)*1.2){ok=false;break}}
+      if(ok)break;t.x=pad+Math.random()*(W-pad*2);t.y=top+Math.random()*(H-top-pad-10);
+    }
+    targets.push(t);
+  }
+  function burst(x,y,hue,n,bad){
+    for(var i=0;i<n;i++){var a=Math.random()*6.283,s=60+Math.random()*180;
+      parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.6+Math.random()*.4,age:0,r:2+Math.random()*3,c:bad?'#ff6b6b':'hsl('+hue+',85%,65%)'})}
+    ripples.push({x:x,y:y,age:0,bad:bad});
+  }
+  function floatText(x,y,txt,c){floats.push({x:x,y:y,txt:txt,c:c,age:0})}
+  function flash(id,txt){var e=$(id);e.textContent=txt;e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+  function shake(){cv.classList.remove('shake');void cv.offsetWidth;cv.classList.add('shake')}
+  function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
+
+  function loseLife(){
+    S.lives--;S.combo=0;shake();buzz(120);ui();
+    if(S.lives<=0)end();
+  }
+  function end(){
+    running=false;
+    var nb=S.score>best;
+    if(nb){best=S.score;try{localStorage.setItem('bp-best',String(best))}catch(e){}}
+    $('final').textContent=S.score;
+    $('summary').textContent=(nb?'New best score! ':'Best: '+best+'. ')+'You reached level '+S.level+' with a top combo of '+S.maxCombo+'.';
+    $('over').classList.remove('hide');
+  }
+
+  function tap(e){
+    if(!running)return;
+    var r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=null;
+    for(var i=targets.length-1;i>=0;i--){var t=targets[i],dx=t.x-x,dy=t.y-y,rr=t.R+10;if(dx*dx+dy*dy<=rr*rr){hit=i;break}}
+    if(hit===null){S.combo=0;ripples.push({x:x,y:y,age:0,bad:false,small:true});return}
+    var t=targets.splice(hit,1)[0];
+    if(t.bomb){burst(t.x,t.y,0,26,true);floatText(t.x,t.y,'Ouch!','#ff6b6b');loseLife();return}
+    S.combo++;if(S.combo>S.maxCombo)S.maxCombo=S.combo;
+    var left=1-t.age/t.life,pts=Math.round((10+left*10)*S.level*(1+Math.min(S.combo,10)*.1));
+    S.score+=pts;S.popped++;
+    burst(t.x,t.y,t.hue,18,false);floatText(t.x,t.y,'+'+pts,'hsl('+t.hue+',85%,65%)');buzz(15);
+    if(S.combo>=3)flash('combo','Combo ×'+S.combo);
+    if(S.popped%10===0){S.level++;flash('banner','Level '+S.level);S.lives=Math.min(3,S.lives+(S.level%3===0?1:0))}
+    ui();
+  }
+  cv.addEventListener('pointerdown',function(e){e.preventDefault();tap(e)});
+
+  function cssv(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+
+  function frame(now){
+    var dt=Math.min((now-last)/1000,.05);last=now;
+    ctx.clearRect(0,0,W,H);
+    var dark=window.matchMedia('(prefers-color-scheme:dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+    var g=ctx.createLinearGradient(0,0,0,H);
+    if(dark){g.addColorStop(0,'#0b1722');g.addColorStop(1,'#10333f')}else{g.addColorStop(0,'#f1f5f4');g.addColorStop(1,'#cfe9e4')}
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=dark?'rgba(120,230,215,.18)':'rgba(15,157,143,.18)';
+    bgDots.forEach(function(d){d.y-=d.s*dt;if(d.y<-.02)d.y=1.02;ctx.beginPath();ctx.arc(d.x*W,d.y*H,d.r,0,6.283);ctx.fill()});
+
+    if(running){
+      spawnT-=dt*1000;
+      if(spawnT<=0){spawn();spawnT=params().gap*(.8+Math.random()*.5)}
+      for(var i=targets.length-1;i>=0;i--){var t=targets[i];t.age+=dt*1000;
+        if(t.age>=t.life){targets.splice(i,1);if(t.bomb){burst(t.x,t.y,0,8,true)}else{burst(t.x,t.y,200,8,false);floatText(t.x,t.y,'Missed','#e5484d');loseLife()}}}
+    }
+    targets.forEach(drawT);
+    for(var i=ripples.length-1;i>=0;i--){var r=ripples[i];r.age+=dt;if(r.age>.5){ripples.splice(i,1);continue}
+      ctx.strokeStyle=r.bad?'rgba(255,107,107,'+(1-r.age*2)+')':'rgba(53,208,192,'+(1-r.age*2)+')';ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(r.x,r.y,(r.small?10:20)+r.age*(r.small?60:130),0,6.283);ctx.stroke()}
+    for(var i=parts.length-1;i>=0;i--){var p=parts[i];p.age+=dt;if(p.age>p.life){parts.splice(i,1);continue}
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*dt;ctx.globalAlpha=1-p.age/p.life;ctx.fillStyle=p.c;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.283);ctx.fill()}
+    ctx.globalAlpha=1;ctx.font='700 18px "Trebuchet MS",system-ui,sans-serif';ctx.textAlign='center';
+    for(var i=floats.length-1;i>=0;i--){var f=floats[i];f.age+=dt;if(f.age>.9){floats.splice(i,1);continue}
+      ctx.globalAlpha=1-f.age/.9;ctx.fillStyle=f.c;ctx.fillText(f.txt,f.x,f.y-20-f.age*50)}
+    ctx.globalAlpha=1;
+    requestAnimationFrame(frame);
+  }
+  function drawT(t){
+    var k=Math.min(t.age/180,1),sc=1+Math.sin(k*Math.PI)*.15,left=1-t.age/t.life;
+    var r=t.R*(k<1?k*sc:1)*(.75+.25*left);
+    if(t.bomb){
+      ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.age/600);
+      ctx.fillStyle='#e5484d';ctx.beginPath();
+      for(var i=0;i<16;i++){var a=i/16*6.283,rr=i%2?r*.72:r*1.12;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}
+      ctx.closePath();ctx.fill();ctx.fillStyle='#3a0d10';ctx.beginPath();ctx.arc(0,0,r*.38,0,6.283);ctx.fill();ctx.restore();
+      return;
+    }
+    var gr=ctx.createRadialGradient(t.x-r*.3,t.y-r*.35,r*.1,t.x,t.y,r);
+    gr.addColorStop(0,'hsla('+t.hue+',90%,85%,.95)');gr.addColorStop(1,'hsla('+t.hue+',80%,50%,.55)');
+    ctx.fillStyle=gr;ctx.shadowColor='hsl('+t.hue+',90%,60%)';ctx.shadowBlur=18;
+    ctx.beginPath();ctx.arc(t.x,t.y,r,0,6.283);ctx.fill();ctx.shadowBlur=0;
+    ctx.strokeStyle='hsl('+t.hue+',90%,75%)';ctx.lineWidth=3;ctx.beginPath();
+    ctx.arc(t.x,t.y,r+6,-Math.PI/2,-Math.PI/2+6.283*left);ctx.stroke();
+  }
+
+  function start(){
+    reset();running=true;
+    $('start').classList.add('hide');$('over').classList.add('hide');
+  }
+  $('play').addEventListener('click',start);
+  $('again').addEventListener('click',start);
+  reset();last=performance.now();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
